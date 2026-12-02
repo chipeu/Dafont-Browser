@@ -2,7 +2,7 @@
 
 Dafont Browser is derived from [DFIS](https://github.com/egoistpizza/DFIS), copyright 2025 egoistpizza, licensed under GPL-3.0. The original `dfis.py` is retained for attribution and historical reference. This derivative is GPL-3.0; see LICENSE.
 
-UI Button, Checkbox and Dialog components adapt [shadcn/ui](https://github.com/shadcn-ui/ui), copyright 2023 shadcn, under the MIT License:
+UI Button, Checkbox, Dialog, Progress and Switch components adapt [shadcn/ui](https://github.com/shadcn-ui/ui), copyright 2023 shadcn, under the MIT License:
 
 Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
 

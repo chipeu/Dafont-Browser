@@ -40,6 +40,8 @@ pub struct Settings {
     pub retention_days: u32,
     #[serde(default = "enabled")]
     pub adblock_enabled: bool,
+    #[serde(default = "enabled")]
+    pub smooth_scrolling: bool,
 }
 fn enabled() -> bool {
     true
@@ -50,6 +52,7 @@ impl Default for Settings {
             theme: "system".into(),
             retention_days: 7,
             adblock_enabled: true,
+            smooth_scrolling: true,
         }
     }
 }

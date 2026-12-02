@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod adblock;
+mod catalog;
 mod fonts;
 mod model;
 
@@ -46,6 +47,63 @@ fn error(e: impl std::fmt::Display) -> String {
 fn snapshot(caller: Webview, state: tauri::State<Shared>) -> Result<Snapshot, String> {
     local(&caller)?;
     Ok(state.store.lock().map_err(error)?.data.clone())
+}
+
+#[tauri::command]
+async fn catalog_page(
+    caller: Webview,
+    state: tauri::State<'_, catalog::Catalog>,
+    request: catalog::CatalogRequest,
+    refresh: bool,
+) -> Result<catalog::CatalogPage, String> {
+    local(&caller)?;
+    state
+        .page(request, refresh)
+        .await
+        .map_err(|e| format!("{e:#}"))
+}
+#[tauri::command]
+async fn catalog_categories(
+    caller: Webview,
+    state: tauri::State<'_, catalog::Catalog>,
+) -> Result<Vec<catalog::CategoryGroup>, String> {
+    local(&caller)?;
+    state.categories().await.map_err(error)
+}
+#[tauri::command]
+async fn catalog_preview(
+    caller: Webview,
+    state: tauri::State<'_, catalog::Catalog>,
+    url: String,
+) -> Result<String, String> {
+    local(&caller)?;
+    state.preview(url).await.map_err(error)
+}
+#[tauri::command]
+fn collect_font(
+    caller: Webview,
+    app: tauri::AppHandle,
+    state: tauri::State<Shared>,
+    font: catalog::CatalogFont,
+) -> Result<Snapshot, String> {
+    local(&caller)?;
+    let page_url = Url::parse(&font.page_url).map_err(error)?;
+    if !website(&page_url) || !page_url.path().ends_with(".font") {
+        return Err("Unsupported font page.".into());
+    }
+    let mut store = state.store.lock().map_err(error)?;
+    store
+        .add(&font.id, &font.name, &font.license)
+        .map_err(error)?;
+    if let Some(p) = store.data.packs.iter_mut().find(|p| p.id == font.id) {
+        p.page_url = font.page_url;
+    }
+    store.save().map_err(error)?;
+    let result = store.data.clone();
+    drop(store);
+    notify(&app);
+    sync_site(&app);
+    Ok(result)
 }
 
 #[derive(Deserialize)]
@@ -521,6 +579,7 @@ async fn browser_action(
         .get_webview("dafont")
         .ok_or("DaFont is still starting. Please try again.")?;
     match action.as_str() {
+        "close" => view.close(),
         "back" => view.eval("history.back()"),
         "forward" => view.eval("history.forward()"),
         "reload" => view.reload(),
@@ -571,6 +630,7 @@ fn main() {
                 app.path().app_local_data_dir()?
             };
             let store = Store::open(data_root)?;
+            app.manage(catalog::Catalog::new()?);
             app.manage(Shared {
                 store: Arc::new(Mutex::new(store)),
                 operation: Arc::new(tokio::sync::Mutex::new(())),
@@ -592,6 +652,10 @@ fn main() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            catalog_page,
+            catalog_categories,
+            catalog_preview,
+            collect_font,
             snapshot,
             change,
             run_batch,

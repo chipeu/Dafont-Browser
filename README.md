@@ -6,7 +6,7 @@ Built from [DFIS by egoistpizza](https://github.com/egoistpizza/DFIS). Rust and 
 
 ## Use it
 
-1. Browse the actual DaFont website in the app.
+1. Browse DaFont through the custom catalogue: choose a category or search, then set your preview text and size.
 2. Click **Add to collection** beside fonts you want. Remove unwanted packs from the collection.
 3. Select one or several packs and click **Download**. Progress appears for each pack and the batch.
 4. After downloading, click **Install selected**, or **Install pack** for one family.
@@ -15,9 +15,9 @@ Downloading never starts installation. Any downloadable DaFont pack can be colle
 
 ## Appearance, ads and cache
 
-Settings offers Light, Dark and System appearance, including readable DaFont font previews.
+Settings offers Light, Dark and System appearance and optional inertia scrolling. Reduced-motion preferences take priority. The category sidebar, search, sorting and pagination use DaFont listings; preview text updates are debounced, and resizing previews uses cached images without network requests. Detailed explanations live under Settings → Help.
 
-The built-in ad blocker is enabled by default. It blocks a compact local list of known advertising/tracking domains at the WebView2 request layer and hides ad spaces. The header shows requests blocked this session. You can turn it off in Settings. This is a site-focused blocker, not a full browser-extension filter-list engine.
+The catalogue fetches only listing pages and preview images, without running site scripts or loading advertising. **Open DaFont** opens the original site when needed; returning to the catalogue closes that extra webview. Its built-in ad blocker is enabled by default. It blocks a compact local list of known advertising/tracking domains at the WebView2 request layer and hides ad spaces. The header shows requests blocked this session. You can turn it off in Settings. This is a site-focused blocker, not a full browser-extension filter-list engine.
 
 ZIPs stay in the app cache. Choose 3, 7, 14 or 30 days, or Never. Default: seven days. Expiration runs on startup, hourly while running, and when retention changes. **Clear cache** removes downloaded ZIPs, including packs removed from the collection; installed fonts remain installed. Removing a collection entry alone keeps its ZIP until clearing or expiration. Adding it again reuses a valid cached pack.
 
@@ -36,7 +36,7 @@ Validation reduces the risk of damaged files; it cannot guarantee every third-pa
 
 Build outputs:
 
-- Installer: `src-tauri/target/release/bundle/nsis/Dafont Browser_0.1.0_x64-setup.exe`
+- Installer: `src-tauri/target/release/bundle/nsis/Dafont Browser_0.2.0_x64-setup.exe`
 - Standalone executable: `src-tauri/target/release/dafont-browser.exe`
 
 Targets x64 Windows 10/11. Per-user font installation requires Windows 10 version 1809 or newer. Microsoft Edge WebView2 Runtime is required; the installer can download it if missing. The executable is unsigned. No font packs are bundled.

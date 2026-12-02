@@ -4,9 +4,9 @@ Checked on the development Windows PC on 2026-12-03.
 
 ## Automated checks
 
-- Rust tests cover cart persistence/deduplication, cache expiry/manual clearing, identifier safety, download host restrictions, ad-block domain boundaries, unsafe/malformed ZIPs and sfnt integrity.
+- Rust tests cover cart persistence/deduplication, cache expiry/manual clearing, identifier safety, download host restrictions, ad-block domain boundaries, unsafe/malformed ZIPs and sfnt integrity. Catalogue tests cover query encoding, preview URL restrictions, highlighted search results and empty searches. Opt-in fixtures verify live listing and category markup.
 - The Windows installer integration test uses a temporary directory, separate test registry key, and process-private GDI fonts. It checks single and batch installation, duplicate skipping, exact byte preservation, and rollback after Windows rejects a damaged font. It does not install into the user's font library.
-- Playwright runs in installed Edge. Tests cover preview behavior, DaFont button injection, selective dark styling, new-pack selection, byte/count-driven progress values, unknown download sizes, and settings.
+- Playwright runs in installed Edge. Tests cover preview behavior, DaFont button injection, selective dark styling, new-pack selection, byte/count-driven progress values, unknown download sizes, and settings. Catalogue tests cover categories, searching, pagination, custom text, local resizing without extra requests, collection actions, error recovery, inertia cancellation and reduced motion.
 - Desktop smoke tests collected and downloaded real DaFont packs and checked both themes. Test font packs remain unbundled local artifacts.
 - The ad-block smoke test observed a local HTTP 204 for a known ad-network request and verified that DaFont cannot call privileged app commands.
 
@@ -43,7 +43,7 @@ node scripts/desktop-smoke.mjs
 node scripts/verify-adblock.mjs
 ```
 
-The first script collects a couple of packs from the current DaFont home page and downloads them; it never installs fonts. Repeated runs reuse cached packs and may collect newly listed fonts. The second checks request blocking and IPC isolation. `DAFONT_BROWSER_TEST_DATA` works in debug builds only. Clear these environment variables before ordinary app use.
+The first script browses live catalogue pages, changes previews, tests categories/search/pagination/empty results, collects fonts, and downloads Bebas Neue without installing it. Repeated runs reuse cached packs and may collect newly listed fonts. The second opens the original-site fallback, checks request blocking and IPC isolation, then verifies that closing it returns to one webview. `DAFONT_BROWSER_TEST_DATA` works in debug builds only. Clear these environment variables before ordinary app use.
 
 ## Scope
 

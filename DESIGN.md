@@ -16,12 +16,27 @@ typography:
     fontFamily: "Segoe UI, sans-serif"
     fontSize: "13px"
     fontWeight: 400
+  metadata:
+    fontSize: "10px"
+  caption:
+    fontSize: "11px"
+  label:
+    fontSize: "12px"
+  font-name:
+    fontSize: "14px"
+  identity:
+    fontSize: "15px"
+  compact-heading:
+    fontSize: "16px"
+  catalogue-heading:
+    fontSize: "18px"
   heading:
     fontFamily: "Segoe UI, sans-serif"
     fontSize: "23px"
     fontWeight: 600
     letterSpacing: "-0.025em"
 rounded:
+  small: "4px"
   control: "6px"
   dialog: "12px"
 spacing:
@@ -48,17 +63,21 @@ The user explicitly chose shadcn/ui components and styling. This commitment gove
 - Borders define regions. Dialog alone carries elevation.
 
 ## Desktop surface
-Operate mode. Familiar shadcn shell: 64px top navigation, DaFont browser controls, actual website as the main surface, persistent 320px collection pane. At smaller desktop widths the collection becomes 290px. Window minimum is 900 × 600.
+Operate mode. Familiar shadcn shell: 64px top navigation, 180px category sidebar, custom search and preview controls, font specimen rows, and persistent 320px collection pane. At smaller desktop widths the sidebars become 155px and 290px. Window minimum is 900 × 600. The actual website is an on-demand fallback; its webview is closed when returning to the catalogue.
 
 ## Interaction
-The signature interaction is a font moving from the actual DaFont website into the collection without downloading yet. The collection exposes selection, download progress, validated pack readiness, and a separate installation action. Individual actions are reachable beside each pack. Downloads view provides a compact, selectable table.
+The signature interaction is typing one sample and comparing it across genuine DaFont previews, then adding fonts to the collection without downloading yet. Preview text is debounced 350ms. Size changes scale the existing source immediately without network requests. Lazy previews use four request slots and bounded caches. Collection selection and explicit Download / Install remain unchanged.
 
 Settings use the shadcn Radix dialog with focus management and Escape support. The native website webview is hidden while the dialog is open, so it cannot cover or steal clicks from the modal.
 
 ## DaFont appearance
-An injected, host-limited stylesheet changes site surfaces and text. Only font-preview elements are inverted; the whole page is never inverted. Original preview shapes and site content remain intact. Theme follows Light, Dark or System settings, including system appearance changes.
+The catalogue inherits the app's Light, Dark or System theme. Preview images retain original glyph shapes and use multiply/screen blending against the actual canvas. The original-site fallback retains its host-limited injected theme.
+
+Mouse-wheel inertia uses a requestAnimationFrame loop only while moving, with time-based exponential damping. Small precision deltas use native scrolling. Keyboard and pointer input cancel pending movement. Reduced motion disables inertia and transitions. Page changes use one 180ms arrival motion; the default remains visible.
 
 ## States
 Empty collection uses the T+ icon and “Added fonts appear here.” Keep helper copy brief and use “collection” consistently. Downloads and installs use per-pack status and actionable errors. Disabled actions stay visible. Existing fonts are kept. Removing a collection item preserves its cached ZIP until expiration or manual clearing.
 
 Progress uses the shadcn Radix progress primitive: byte totals for downloads, processed font files for installation, and a batch summary in the collection footer. Unknown download sizes use a moving activity bar rather than an invented percentage. Completed batch status stays visible. Settings includes a shadcn Switch for the built-in request blocker; toggling it reloads DaFont.
+
+Explanations about previews, validation, retention and blocking live in the collapsible Settings Help section. Listing errors name recovery actions; empty searches offer returning to New fonts.
