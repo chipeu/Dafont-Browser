@@ -8,6 +8,7 @@ await shell.getByRole('button', { name: 'Open settings' }).click();
 await shell.getByRole('button', { name: 'Light', exact: true }).click(); await shell.keyboard.press('Escape');
 await shell.getByRole('button', { name: 'Manage', exact: true }).click();
 await expect(shell.locator('.managed-family').first()).toBeVisible({ timeout: 90000 });
+await expect(shell.getByRole('button', { name: 'Refresh', exact: true })).toBeEnabled({ timeout: 90000 });
 await expect.poll(() => shell.locator('.installed-preview span[style]').count(), { timeout: 15000 }).toBeGreaterThan(0);
 const details = await shell.evaluate(() => ({ text: document.querySelector('.manager-count')?.textContent, previews: document.querySelectorAll('.installed-preview span[style]').length, fontsLoaded: document.fonts.size, overflow: document.documentElement.scrollWidth > innerWidth }));
 console.log(details);
@@ -17,6 +18,7 @@ await shell.screenshot({ path: '.impeccable/review/manager-native-light.png', an
 await shell.getByRole('button', { name: 'Open settings' }).click();
 await shell.getByRole('button', { name: 'Dark', exact: true }).click(); await shell.keyboard.press('Escape');
 await expect(shell.locator('html')).toHaveClass('dark');
+await expect(shell.getByRole('button', { name: 'Refresh', exact: true })).toBeEnabled({ timeout: 90000 });
 await shell.screenshot({ path: '.impeccable/review/manager-native-dark.png', animations: 'disabled' });
 await shell.getByLabel('Search installed fonts').fill('Cambria');
 await expect(shell.locator('.managed-family').first()).toBeVisible();
