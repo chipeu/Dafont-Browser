@@ -28,6 +28,7 @@ Browse the actual DaFont website inside a dedicated lightweight application, col
 
 ## Brand Commitments
 Use shadcn/ui components, styling, labels, and direct, calm tone where appropriate. DaFont content and font previews remain the main browsing surface.
+Use concise interface copy and “Add to collection” terminology. Avoid repeated instructions and promotional empty-state messages.
 
 ## Evidence on Hand
 Original GPL-3.0 DFIS repository by egoistpizza, cloned from https://github.com/egoistpizza/DFIS. Original dfis.py retained as reference. It uses a single paste-link workflow and Windows per-user registration.

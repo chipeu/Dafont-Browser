@@ -7,7 +7,7 @@ Built from [DFIS by egoistpizza](https://github.com/egoistpizza/DFIS). Rust and 
 ## Use it
 
 1. Browse the actual DaFont website in the app.
-2. Click **Add to cart** beside fonts you want. Remove unwanted packs from the collection.
+2. Click **Add to collection** beside fonts you want. Remove unwanted packs from the collection.
 3. Select one or several packs and click **Download**. Progress appears for each pack and the batch.
 4. After downloading, click **Install selected**, or **Install pack** for one family.
 

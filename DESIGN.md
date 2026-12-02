@@ -59,6 +59,6 @@ Settings use the shadcn Radix dialog with focus management and Escape support. T
 An injected, host-limited stylesheet changes site surfaces and text. Only font-preview elements are inverted; the whole page is never inverted. Original preview shapes and site content remain intact. Theme follows Light, Dark or System settings, including system appearance changes.
 
 ## States
-Empty collection teaches the three-step flow. Downloads and installs use per-pack status and actionable errors. Disabled actions stay visible. Existing fonts are kept. Removing a cart item preserves its cached ZIP until expiration or manual clearing.
+Empty collection uses the T+ icon and “Added fonts appear here.” Keep helper copy brief and use “collection” consistently. Downloads and installs use per-pack status and actionable errors. Disabled actions stay visible. Existing fonts are kept. Removing a collection item preserves its cached ZIP until expiration or manual clearing.
 
 Progress uses the shadcn Radix progress primitive: byte totals for downloads, processed font files for installation, and a batch summary in the collection footer. Unknown download sizes use a moving activity bar rather than an invented percentage. Completed batch status stays visible. Settings includes a shadcn Switch for the built-in request blocker; toggling it reloads DaFont.

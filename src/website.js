@@ -86,10 +86,10 @@
     });
     document.querySelectorAll('.db-cart-button').forEach(button => {
       const added = selected.has(button.dataset.fontId);
-      const text = added ? 'Added to cart' : '+ Add to cart';
+      const text = added ? 'Added to collection' : '+ Add to collection';
       if (button.textContent !== text) button.textContent = text;
       button.toggleAttribute('data-added', added);
-      button.setAttribute('aria-label', `${added ? 'In cart' : 'Add to cart'}: ${button.dataset.fontId.replaceAll('_', ' ')}`);
+      button.setAttribute('aria-label', `${added ? 'In collection' : 'Add to collection'}: ${button.dataset.fontId.replaceAll('_', ' ')}`);
     });
   }
   window.__dafontBrowserSync = (nextTheme, ids, blockAds = true) => { theme = nextTheme; selected = new Set(ids); adblock = blockAds; enhance(); };

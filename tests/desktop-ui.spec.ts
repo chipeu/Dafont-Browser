@@ -26,7 +26,7 @@ test('new packs are selected and progress uses bytes and font counts', async ({ 
     (window as any).__testUnknownSize = () => { state.packs[0].downloadTotal = null; emit(); };
   });
   await page.goto('/');
-  await expect(page.getByRole('checkbox', { name: 'Select Test Font in cart' })).toBeChecked();
+  await expect(page.getByRole('checkbox', { name: 'Select Test Font in collection' })).toBeChecked();
   await page.getByRole('button', { name: /^Download\s*1$/ }).click();
   await expect(page.getByRole('progressbar', { name: 'Test Font downloading progress' })).toHaveAttribute('aria-valuenow', '25');
   await expect(page.getByRole('progressbar', { name: 'Download batch progress' })).toHaveAttribute('aria-valuenow', '25');
