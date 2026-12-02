@@ -1,0 +1,12 @@
+node_modules/
+dist/
+src-tauri/target/
+src-tauri/gen/
+*.log
+.impeccable/review/
+test-results/
+artifacts/
+*.tsbuildinfo
+src-tauri/icons/android/
+src-tauri/icons/ios/
+release/
