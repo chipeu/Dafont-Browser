@@ -149,7 +149,7 @@ pub fn inspect_font(bytes: Vec<u8>) -> Result<Font> {
 pub fn install_with_progress(
     fonts: &[Font],
     mut progress: impl FnMut(usize, usize),
-) -> Result<(usize, usize)> {
+) -> Result<(usize, usize, Vec<crate::model::Installation>)> {
     use winreg::{
         enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ, KEY_WRITE},
         RegKey,
@@ -163,7 +163,17 @@ pub fn install_with_progress(
     let system = RegKey::predef(HKEY_LOCAL_MACHINE)
         .open_subkey_with_flags(key_path, KEY_READ)
         .ok();
-    install_into(fonts, &dir, &key, system.as_ref(), 0, &mut progress)
+    let mut receipts = Vec::new();
+    let (count, skipped) = install_into_recorded(
+        fonts,
+        &dir,
+        &key,
+        system.as_ref(),
+        0,
+        &mut progress,
+        &mut receipts,
+    )?;
+    Ok((count, skipped, receipts))
 }
 
 fn registered_name_contains_face(registered: &str, full_name: &str) -> bool {
@@ -179,13 +189,14 @@ fn registered_name_contains_face(registered: &str, full_name: &str) -> bool {
 }
 
 #[cfg(windows)]
-fn install_into(
+fn install_into_recorded(
     fonts: &[Font],
     dir: &Path,
     key: &winreg::RegKey,
     system: Option<&winreg::RegKey>,
     flags: u32,
     progress: &mut impl FnMut(usize, usize),
+    receipts: &mut Vec<crate::model::Installation>,
 ) -> Result<(usize, usize)> {
     use std::{io::Write, os::windows::ffi::OsStrExt};
     use windows_sys::Win32::{
@@ -306,11 +317,30 @@ fn install_into(
             );
         }
     }
+    for (_, path, _) in &added {
+        if let Some(font) = fonts.iter().find(|f| {
+            path.file_stem()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .ends_with(&f.hash)
+        }) {
+            receipts.push(crate::model::Installation {
+                path: path.to_string_lossy().into(),
+                full_name: font.full_name.clone(),
+                sha256: font.hash.clone(),
+                pack_id: String::new(),
+                installed_at: Some(crate::model::now()),
+            });
+        }
+    }
     Ok((added.len(), skipped))
 }
 
 #[cfg(not(windows))]
-pub fn install_with_progress(_: &[Font], _: impl FnMut(usize, usize)) -> Result<(usize, usize)> {
+pub fn install_with_progress(
+    _: &[Font],
+    _: impl FnMut(usize, usize),
+) -> Result<(usize, usize, Vec<crate::model::Installation>)> {
     bail!("Font installation is available on Windows only.")
 }
 
@@ -482,4 +512,16 @@ mod tests {
         drop(key);
         root.delete_subkey_all(&key_path).unwrap();
     }
+}
+
+#[cfg(all(test, windows))]
+fn install_into(
+    fonts: &[Font],
+    dir: &Path,
+    key: &winreg::RegKey,
+    system: Option<&winreg::RegKey>,
+    flags: u32,
+    progress: &mut impl FnMut(usize, usize),
+) -> Result<(usize, usize)> {
+    install_into_recorded(fonts, dir, key, system, flags, progress, &mut Vec::new())
 }

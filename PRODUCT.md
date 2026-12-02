@@ -41,3 +41,10 @@ Original GPL-3.0 DFIS repository by egoistpizza, cloned from https://github.com/
 - Existing fonts and original font bytes are protected.
 - Cache management is visible and controllable.
 - Keep the actual DaFont browsing experience useful in both themes.
+
+- Manage inventories both Windows font registry hives and font folders, including missing registrations and unregistered files. Families group styles and collection faces. Previews use the fonts Windows makes available locally.
+- Red favourites, yellow pins, project tags, comparison of up to four families, format/location/health filters, name/download/install sorting. Dates unknown before tracking remain unknown.
+- Download History persists independently of collection and ZIP retention. Cached licence/readme text can be read from associated packs.
+- Per-user font uninstall is explicit and backed up, with Restore and conflict/integrity checks. All-user, Windows and externally stored fonts use Windows Settings. Broken-font checks report missing/unreadable/structural failures separately from warnings and unsupported formats. Repair means reinstalling a verified original through Windows; the app does not rewrite font data.
+
+- Health classification cross-checks supported fonts with Windows DirectWrite face loading and sampled glyph metrics. Unsupported legacy files and unregistered unknown files stay neutral. All fonts defaults to registered families, with extra files in the location selector. Preview coverage identifies missing sample characters without treating absent glyphs as corrupt files; browser preview failures remain separate from structural errors.

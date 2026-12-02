@@ -1,1 +1,27 @@
-{"version":1,"source":"User requested shadcn/ui styling","tokens":{"light":{"background":"#ffffff","foreground":"#171717","secondary":"#f5f5f5","border":"#e5e5e5"},"dark":{"background":"#171717","foreground":"#f5f5f5","secondary":"#262626","border":"#343434"},"fontFamily":"Segoe UI, sans-serif","radius":"6px","spacingBase":"4px"}}
+{
+  "version": 1,
+  "source": "User requested shadcn/ui styling",
+  "tokens": {
+    "light": {
+      "background": "#ffffff",
+      "foreground": "#171717",
+      "secondary": "#f5f5f5",
+      "border": "#e5e5e5",
+      "favourite": "#c72d42",
+      "pinned": "#946300",
+      "warning": "#936100"
+    },
+    "dark": {
+      "background": "#171717",
+      "foreground": "#f5f5f5",
+      "secondary": "#262626",
+      "border": "#343434",
+      "favourite": "#fa6577",
+      "pinned": "#facc15",
+      "warning": "#edc15f"
+    },
+    "fontFamily": "Segoe UI, sans-serif",
+    "radius": "6px",
+    "spacingBase": "4px"
+  }
+}

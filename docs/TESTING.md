@@ -48,3 +48,13 @@ The first script browses live catalogue pages, changes previews, tests categorie
 ## Scope
 
 The executable and installer target x64 Windows 10/11. Current-PC testing does not substitute for a matrix of older Windows 10 releases or offline WebView2 installation environments. DaFont markup and third-party font quality can change; the site adapter and blocker rules may need updates.
+
+## Font manager and history (0.3.0)
+
+`cargo test` adds history migration/persistence after cache and collection clearing, missing/damaged font visibility, a read-only native Windows/TTC inventory, and an isolated uninstall/restore transaction. The transaction uses a temporary font directory and a separate `HKCU\Software\DafontBrowserTests` key. It verifies byte preservation, changed-source refusal, registration conflict refusal, idempotent restore and tampered-backup refusal. It never uninstalls a user's font.
+
+`npm test` covers family grouping, real browser local previews, text/size, favourite/pin colours, projects, comparison, duplicates, broken-file details and cancelling uninstall, history without cached ZIPs, light/dark and 900x600 layouts. Mocked fixtures do not modify Windows fonts.
+
+`node scripts/manager-smoke.mjs` attaches to the debug app on port 9227, scans this PC's real fonts and verifies local previews, custom text/size, health filters and refresh. It writes screenshots and a report under ignored review/artifacts directories. No uninstall/restore/installation command is invoked. Run with isolated `DAFONT_BROWSER_TEST_DATA`, as above. Native tests require the user context for Windows registry access; a restricted sandbox may deny the private test key.
+
+Health regression tests additionally cover Windows DirectWrite face/metric loading, unregistered non-font false positives, missing sample characters and browser-only preview failures. These are reported independently.

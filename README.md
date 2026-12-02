@@ -21,6 +21,18 @@ The catalogue fetches only listing pages and preview images, without running sit
 
 ZIPs stay in the app cache. Choose 3, 7, 14 or 30 days, or Never. Default: seven days. Expiration runs on startup, hourly while running, and when retention changes. **Clear cache** removes downloaded ZIPs, including packs removed from the collection; installed fonts remain installed. Removing a collection entry alone keeps its ZIP until clearing or expiration. Adding it again reuses a valid cached pack.
 
+## History and Manage
+
+**Downloads → History** keeps the last download, count and known install date for each pack after clearing ZIPs or removing collection entries. Download again restores the pack to the collection.
+
+**Manage** scans Windows font registrations for your account and all users, plus Windows font folders. It groups styles by family, including TTC/OTC faces. Search, preview custom text at 24–96px, compare up to four families, save comma-separated project names in Details, and filter by type, location, health, favourites or pins. Hearts turn red and pins turn yellow/gold. Pinned families stay first. Exact file copies appear in Duplicates; deletion remains your choice.
+
+Details shows paths, known dates, source and cached licence/readme files when associated with a download. Install dates are recorded for new installations made by this version; previous dates remain unknown. File timestamps are not represented as install dates.
+
+**Needs attention** separates broken/missing files, validation warnings, preview errors and formats the scanner cannot verify. Unsupported formats are neutral and excluded from the default attention results. All fonts shows registered fonts; the location selector also exposes unregistered files separately. Unregistered files with an unknown header are not labelled as broken installed fonts. Windows DirectWrite checks whether each supported face can load and provide sampled glyph metrics. Preview text marks missing characters separately from file corruption. It is a structural check, not a guarantee that every glyph renders correctly. Unregistered files are shown too. Local previews report unavailable if Windows cannot supply the font.
+
+Per-user fonts inside your Windows account font folder can be explicitly uninstalled. A verified backup and registry journal are written first. **Removed → Restore** restores previous bytes and registrations while preserving conflicting existing fonts. Backups are separate from ZIP retention. Fonts in Windows/all-user or external locations open Windows Settings. Use **Fix in Windows** to reinstall a verified original; damaged font bytes are never rewritten automatically. Close apps using a font before uninstalling it.
+
 ## Font installation
 
 - Installs for the current Windows account; no administrator access needed.
@@ -36,7 +48,7 @@ Validation reduces the risk of damaged files; it cannot guarantee every third-pa
 
 Build outputs:
 
-- Installer: `src-tauri/target/release/bundle/nsis/Dafont Browser_0.2.0_x64-setup.exe`
+- Installer: `src-tauri/target/release/bundle/nsis/Dafont Browser_0.3.0_x64-setup.exe`
 - Standalone executable: `src-tauri/target/release/dafont-browser.exe`
 
 Targets x64 Windows 10/11. Per-user font installation requires Windows 10 version 1809 or newer. Microsoft Edge WebView2 Runtime is required; the installer can download it if missing. The executable is unsigned. No font packs are bundled.

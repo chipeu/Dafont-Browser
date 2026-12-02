@@ -31,6 +31,47 @@ pub struct Pack {
     pub download_total: Option<u64>,
     #[serde(default)]
     pub processed_fonts: usize,
+    #[serde(default)]
+    pub installed_at: Option<u64>,
+    #[serde(default)]
+    pub category: String,
+    #[serde(default)]
+    pub author: String,
+}
+
+#[derive(Clone, Default, Serialize, Deserialize, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct HistoryEntry {
+    pub pack_id: String,
+    pub name: String,
+    pub page_url: String,
+    pub license: String,
+    pub category: String,
+    pub first_downloaded_at: u64,
+    pub downloaded_at: u64,
+    pub installed_at: Option<u64>,
+    pub bytes: u64,
+    pub font_count: usize,
+    pub downloads: u32,
+}
+#[derive(Clone, Default, Serialize, Deserialize, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct Preference {
+    pub family: String,
+    pub favorite: bool,
+    pub pinned: bool,
+    pub projects: Vec<String>,
+    #[serde(default)]
+    pub catalog: Option<crate::catalog::CatalogFont>,
+}
+#[derive(Clone, Serialize, Deserialize, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct Installation {
+    pub path: String,
+    pub full_name: String,
+    pub sha256: String,
+    pub pack_id: String,
+    pub installed_at: Option<u64>,
 }
 
 #[derive(Clone, Serialize, Deserialize, Debug)]
@@ -68,6 +109,16 @@ pub struct Snapshot {
     pub cache_packs: usize,
     #[serde(default)]
     pub operation: Option<Operation>,
+    #[serde(default)]
+    pub history: Vec<HistoryEntry>,
+    #[serde(default)]
+    pub preferences: std::collections::BTreeMap<String, Preference>,
+    #[serde(default)]
+    pub projects: Vec<String>,
+    #[serde(default)]
+    pub installations: Vec<Installation>,
+    #[serde(default)]
+    pub removals: Vec<crate::manager::Removal>,
 }
 
 #[derive(Clone, Serialize, Deserialize, Debug)]
@@ -108,6 +159,35 @@ impl Store {
         };
         let mut store = Self { root, data };
         store.data.operation = None;
+        // The journal is written before touching Windows; recover it if state was interrupted.
+        if let Ok(backups) = fs::read_dir(store.root.join("font-backups")) {
+            for backup in backups.flatten().take(20000) {
+                if !backup.file_type().is_ok_and(|kind| kind.is_dir()) {
+                    continue;
+                }
+                let journal = backup.path().join("removal.json");
+                if !fs::metadata(&journal).is_ok_and(|m| m.len() <= 1024 * 1024) {
+                    continue;
+                }
+                if let Ok(bytes) = fs::read(journal) {
+                    if let Ok(removal) = serde_json::from_slice::<crate::manager::Removal>(&bytes) {
+                        if backup.file_name().to_string_lossy() == removal.id
+                            && !store.data.removals.iter().any(|r| r.id == removal.id)
+                        {
+                            store.data.removals.push(removal);
+                        }
+                    }
+                }
+            }
+        }
+        let legacy = store.data.packs.clone();
+        for pack in &legacy {
+            if pack.downloaded_at.is_some()
+                && !store.data.history.iter().any(|h| h.pack_id == pack.id)
+            {
+                store.record_download(pack, false);
+            }
+        }
         for p in &mut store.data.packs {
             if p.status == "downloading" || p.status == "installing" {
                 p.status = if p.sha256.is_some() {
@@ -167,6 +247,9 @@ impl Store {
             installed_count: 0,
             download_total: None,
             processed_fonts: 0,
+            installed_at: None,
+            category: String::new(),
+            author: String::new(),
         };
         let path = self.cache_path(id);
         if path.exists() && fs::metadata(&path)?.len() <= crate::fonts::MAX_ZIP {
@@ -188,6 +271,37 @@ impl Store {
         }
         self.data.packs.push(pack);
         self.save()
+    }
+    pub fn record_download(&mut self, pack: &Pack, repeat: bool) {
+        let Some(date) = pack.downloaded_at else {
+            return;
+        };
+        if let Some(entry) = self.data.history.iter_mut().find(|h| h.pack_id == pack.id) {
+            entry.name = pack.name.clone();
+            entry.page_url = pack.page_url.clone();
+            entry.license = pack.license.clone();
+            entry.category = pack.category.clone();
+            entry.downloaded_at = date;
+            entry.bytes = pack.bytes;
+            entry.font_count = pack.font_count;
+            if repeat {
+                entry.downloads = entry.downloads.saturating_add(1);
+            }
+        } else {
+            self.data.history.push(HistoryEntry {
+                pack_id: pack.id.clone(),
+                name: pack.name.clone(),
+                page_url: pack.page_url.clone(),
+                license: pack.license.clone(),
+                category: pack.category.clone(),
+                first_downloaded_at: date,
+                downloaded_at: date,
+                installed_at: pack.installed_at,
+                bytes: pack.bytes,
+                font_count: pack.font_count,
+                downloads: 1,
+            });
+        }
     }
     pub fn clear_cache(&mut self, manual: bool) -> Result<()> {
         let days = self.data.settings.retention_days;
@@ -336,5 +450,41 @@ mod tests {
         assert!(!s.cache_path("removed_pack").exists());
         assert!(s.root.join("cache/keep.txt").exists());
         assert_eq!(s.data.cache_bytes, 0);
+    }
+    #[test]
+    fn history_survives_cache_clear_collection_removal_and_restart() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut store = Store::open(dir.path().into()).unwrap();
+        store.add("history_font", "History Font", "Demo").unwrap();
+        let mut pack = store.data.packs[0].clone();
+        pack.downloaded_at = Some(123);
+        pack.bytes = 400;
+        pack.font_count = 2;
+        store.record_download(&pack, true);
+        pack.downloaded_at = Some(456);
+        store.record_download(&pack, true);
+        store.data.packs.clear();
+        store.clear_cache(true).unwrap();
+        let reopened = Store::open(dir.path().into()).unwrap();
+        let history = &reopened.data.history[0];
+        assert_eq!(history.first_downloaded_at, 123);
+        assert_eq!(history.downloaded_at, 456);
+        assert_eq!(history.downloads, 2);
+        assert_eq!(history.font_count, 2);
+        assert_eq!(history.installed_at, None);
+    }
+    #[test]
+    fn old_downloads_migrate_before_cache_expiry() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut store = Store::open(dir.path().into()).unwrap();
+        store.add("old", "Old", "").unwrap();
+        store.data.packs[0].downloaded_at = Some(123);
+        store.save().unwrap();
+        let reopened = Store::open(dir.path().into()).unwrap();
+        assert_eq!(reopened.data.history[0].downloaded_at, 123);
+        assert_eq!(
+            Store::open(dir.path().into()).unwrap().data.history.len(),
+            1
+        );
     }
 }

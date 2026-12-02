@@ -11,6 +11,12 @@ colors:
   dark-foreground: "#f5f5f5"
   dark-secondary: "#262626"
   dark-border: "#343434"
+  favourite: "#c72d42"
+  dark-favourite: "#fa6577"
+  pinned: "#946300"
+  dark-pinned: "#facc15"
+  warning: "#936100"
+  dark-warning: "#edc15f"
 typography:
   body:
     fontFamily: "Segoe UI, sans-serif"
@@ -81,3 +87,5 @@ Empty collection uses the T+ icon and “Added fonts appear here.” Keep helper
 Progress uses the shadcn Radix progress primitive: byte totals for downloads, processed font files for installation, and a batch summary in the collection footer. Unknown download sizes use a moving activity bar rather than an invented percentage. Completed batch status stays visible. Settings includes a shadcn Switch for the built-in request blocker; toggling it reloads DaFont.
 
 Explanations about previews, validation, retention and blocking live in the collapsible Settings Help section. Listing errors name recovery actions; empty searches offer returning to New fonts.
+
+Manage extends the existing specimen-row layout. Active hearts use red and active pins use yellow/gold, as requested. Paired aria-pressed states make colour supplemental. Local Windows font previews load only for visible rows, unload when the surface is inactive, and show an explicit unavailable state rather than substituting another font. Family details contain paths, project tags, dates and management actions. Confirmation is reserved for uninstall/restore. History lives under Downloads and remains independent of the ZIP cache.

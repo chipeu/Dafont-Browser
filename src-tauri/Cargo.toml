@@ -1,6 +1,6 @@
 [package]
 name = "dafont-browser"
-version = "0.2.0"
+version = "0.3.0"
 description = "Collect, download and install DaFont font packs"
 authors = ["Dafont Browser contributors"]
 edition = "2021"
@@ -25,10 +25,11 @@ anyhow = "1"
 scraper = "0.24"
 encoding_rs = "0.8"
 base64 = "0.22"
+unicode-normalization = "0.1"
 
 [target.'cfg(windows)'.dependencies]
 webview2-com = "0.39"
-windows = "0.62"
+windows = { version = "0.62", features = ["Win32_Graphics_DirectWrite"] }
 winreg = "0.55"
 windows-sys = { version = "0.61", features = ["Win32_Graphics_Gdi", "Win32_UI_WindowsAndMessaging", "Win32_Storage_FileSystem"] }
 

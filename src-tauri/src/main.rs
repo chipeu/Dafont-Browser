@@ -2,6 +2,7 @@
 mod adblock;
 mod catalog;
 mod fonts;
+mod manager;
 mod model;
 
 use anyhow::{bail, Context, Result};
@@ -97,6 +98,8 @@ fn collect_font(
         .map_err(error)?;
     if let Some(p) = store.data.packs.iter_mut().find(|p| p.id == font.id) {
         p.page_url = font.page_url;
+        p.category = font.category;
+        p.author = font.author;
     }
     store.save().map_err(error)?;
     let result = store.data.clone();
@@ -104,6 +107,309 @@ fn collect_font(
     notify(&app);
     sync_site(&app);
     Ok(result)
+}
+
+#[tauri::command]
+async fn scan_fonts(caller: Webview, app: tauri::AppHandle) -> Result<manager::Scan, String> {
+    local(&caller)?;
+    let handle = app.clone();
+    let gate = app.state::<manager::Manager>();
+    let _guard = gate
+        .gate
+        .try_lock()
+        .map_err(|_| "A font scan is already running.")?;
+    tauri::async_runtime::spawn_blocking(move || manager::scan(&handle.state::<manager::Manager>()))
+        .await
+        .map_err(error)?
+        .map_err(|e| format!("{e:#}"))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct PreferenceChange {
+    family: String,
+    favorite: Option<bool>,
+    pinned: Option<bool>,
+    projects: Option<Vec<String>>,
+    catalog: Option<catalog::CatalogFont>,
+}
+
+#[tauri::command]
+async fn font_preview_check(
+    caller: Webview,
+    app: tauri::AppHandle,
+    id: String,
+    index: u32,
+    sample: String,
+) -> Result<manager::PreviewCheck, String> {
+    local(&caller)?;
+    if sample.chars().count() > 160 {
+        return Err("Preview text is too long.".into());
+    }
+    let entry = manager::find(&app.state::<manager::Manager>(), &id).map_err(error)?;
+    if !entry.faces.iter().any(|f| f.index == index) {
+        return Err("Font face not found.".into());
+    }
+    let shared = app.state::<manager::Manager>();
+    let _gate = shared.preview_gate.lock().await;
+    tauri::async_runtime::spawn_blocking(move || manager::preview_check(&entry, index, &sample))
+        .await
+        .map_err(error)?
+        .map_err(error)
+}
+#[tauri::command]
+fn font_preference(
+    caller: Webview,
+    app: tauri::AppHandle,
+    change: PreferenceChange,
+) -> Result<Snapshot, String> {
+    local(&caller)?;
+    if change.family.trim().is_empty() || change.family.chars().count() > 256 {
+        return Err("Invalid font family.".into());
+    }
+    if let Some(font) = &change.catalog {
+        model::validate_id(&font.id).map_err(error)?;
+        if !Url::parse(&font.page_url).is_ok_and(|u| website(&u) && u.path().ends_with(".font")) {
+            return Err("Invalid font source.".into());
+        }
+    }
+    if let Some(projects) = &change.projects {
+        if projects.len() > 30
+            || projects
+                .iter()
+                .any(|s| s.trim().is_empty() || s.chars().count() > 64)
+        {
+            return Err("Use project names with 1-64 characters.".into());
+        }
+    }
+    let shared = app.state::<Shared>();
+    let mut store = shared.store.lock().map_err(error)?;
+    if store.data.preferences.len() >= 20000
+        && !store
+            .data
+            .preferences
+            .contains_key(&manager::family_key(&change.family))
+    {
+        return Err("The saved font list is full.".into());
+    }
+    let entry = store
+        .data
+        .preferences
+        .entry(manager::family_key(&change.family))
+        .or_default();
+    entry.family = change.family;
+    if let Some(favorite) = change.favorite {
+        entry.favorite = favorite;
+    }
+    if let Some(pinned) = change.pinned {
+        entry.pinned = pinned;
+    }
+    if let Some(projects) = change.projects {
+        if projects.len() > 30
+            || projects
+                .iter()
+                .any(|s| s.is_empty() || s.chars().count() > 64)
+        {
+            return Err("Use project names with 1–64 characters.".into());
+        }
+        entry.projects = projects;
+    }
+    if change.catalog.is_some() {
+        entry.catalog = change.catalog;
+    }
+    let projects = store
+        .data
+        .preferences
+        .values()
+        .flat_map(|p| p.projects.clone())
+        .collect::<std::collections::BTreeSet<_>>();
+    store.data.projects = projects.into_iter().collect();
+    store.save().map_err(error)?;
+    let result = store.data.clone();
+    drop(store);
+    notify(&app);
+    Ok(result)
+}
+
+#[tauri::command]
+fn restore_history_pack(
+    caller: Webview,
+    app: tauri::AppHandle,
+    pack_id: String,
+) -> Result<Snapshot, String> {
+    local(&caller)?;
+    let shared = app.state::<Shared>();
+    let mut store = shared.store.lock().map_err(error)?;
+    let history = store
+        .data
+        .history
+        .iter()
+        .find(|h| h.pack_id == pack_id)
+        .cloned()
+        .ok_or("Download history entry not found.")?;
+    store
+        .add(&history.pack_id, &history.name, &history.license)
+        .map_err(error)?;
+    if let Some(p) = store.data.packs.iter_mut().find(|p| p.id == pack_id) {
+        p.page_url = history.page_url;
+        p.category = history.category;
+    }
+    store.save().map_err(error)?;
+    let result = store.data.clone();
+    drop(store);
+    notify(&app);
+    Ok(result)
+}
+
+#[tauri::command]
+async fn uninstall_font(
+    caller: Webview,
+    app: tauri::AppHandle,
+    id: String,
+) -> Result<Snapshot, String> {
+    local(&caller)?;
+    let shared = app.state::<Shared>();
+    let _operation = shared
+        .operation
+        .try_lock()
+        .map_err(|_| "Wait for the current font operation to finish.")?;
+    let index = app.state::<manager::Manager>();
+    let _scan = index
+        .gate
+        .try_lock()
+        .map_err(|_| "Wait for the font scan to finish.")?;
+    let entry = manager::find(&index, &id).map_err(error)?;
+    let root = shared.store.lock().map_err(error)?.root.clone();
+    let removal =
+        tauri::async_runtime::spawn_blocking(move || manager::prepare_removal(&entry, &root))
+            .await
+            .map_err(error)?
+            .map_err(|e| format!("{e:#}"))?;
+    {
+        let mut store = shared.store.lock().map_err(error)?;
+        store.data.removals.push(removal.clone());
+        store.save().map_err(error)?;
+    }
+    let root = shared.store.lock().map_err(error)?.root.clone();
+    let plan = removal.clone();
+    let result = tauri::async_runtime::spawn_blocking(move || manager::apply_removal(&plan, &root))
+        .await
+        .map_err(error)?;
+    {
+        let mut store = shared.store.lock().map_err(error)?;
+        if let Some(saved) = store.data.removals.iter_mut().find(|r| r.id == removal.id) {
+            saved.applied = result.is_ok();
+            saved.restored = false;
+        }
+        store.save().map_err(error)?;
+    }
+    notify(&app);
+    result.map_err(|e| format!("{e:#}"))?;
+    let result = shared.store.lock().map_err(error)?.data.clone();
+    Ok(result)
+}
+
+#[tauri::command]
+async fn restore_font(
+    caller: Webview,
+    app: tauri::AppHandle,
+    removal_id: String,
+) -> Result<Snapshot, String> {
+    local(&caller)?;
+    let shared = app.state::<Shared>();
+    let _operation = shared
+        .operation
+        .try_lock()
+        .map_err(|_| "Wait for the current font operation to finish.")?;
+    let index = app.state::<manager::Manager>();
+    let _scan = index
+        .gate
+        .try_lock()
+        .map_err(|_| "Wait for the font scan to finish.")?;
+    let (plan, root) = {
+        let store = shared.store.lock().map_err(error)?;
+        (
+            store
+                .data
+                .removals
+                .iter()
+                .find(|r| r.id == removal_id && !r.restored)
+                .cloned()
+                .ok_or("Font backup not found.")?,
+            store.root.clone(),
+        )
+    };
+    tauri::async_runtime::spawn_blocking(move || manager::restore(&plan, &root))
+        .await
+        .map_err(error)?
+        .map_err(|e| format!("{e:#}"))?;
+    let mut store = shared.store.lock().map_err(error)?;
+    if let Some(r) = store.data.removals.iter_mut().find(|r| r.id == removal_id) {
+        r.restored = true;
+    }
+    store.save().map_err(error)?;
+    let result = store.data.clone();
+    drop(store);
+    notify(&app);
+    Ok(result)
+}
+
+#[tauri::command]
+fn font_quick_action(
+    caller: Webview,
+    app: tauri::AppHandle,
+    id: Option<String>,
+    action: String,
+) -> Result<(), String> {
+    local(&caller)?;
+    if action == "windows" {
+        return manager::windows_settings().map_err(error);
+    }
+    let entry = manager::find(
+        &app.state::<manager::Manager>(),
+        id.as_deref().unwrap_or(""),
+    )
+    .map_err(error)?;
+    if action == "folder" {
+        manager::open_folder(&entry).map_err(error)
+    } else {
+        Err("Unknown font action.".into())
+    }
+}
+
+#[tauri::command]
+async fn font_license(
+    caller: Webview,
+    app: tauri::AppHandle,
+    pack_id: String,
+) -> Result<String, String> {
+    local(&caller)?;
+    model::validate_id(&pack_id).map_err(error)?;
+    let path = app
+        .state::<Shared>()
+        .store
+        .lock()
+        .map_err(error)?
+        .cache_path(&pack_id);
+    tauri::async_runtime::spawn_blocking(move || -> Result<String> {
+        use std::io::Read;
+        let file = std::fs::File::open(path).context("The ZIP is no longer cached. Download the pack again to read its licence files.")?;
+        if file.metadata()?.len() > fonts::MAX_ZIP { bail!("This ZIP exceeds the cache size limit."); }
+        let mut zip = zip::ZipArchive::new(file)?;
+        let mut result = String::new();
+        for i in 0..zip.len().min(512) {
+            let mut entry = zip.by_index(i)?;
+            let name = entry.name().to_lowercase();
+            if entry.is_dir() || entry.size() > 128 * 1024 || !(name.ends_with(".txt") || name.ends_with(".md")) { continue; }
+            if result.len() > 256 * 1024 { break; }
+            let label = entry.name().chars().filter(|c| !c.is_control()).take(200).collect::<String>();
+            let mut bytes = Vec::new(); (&mut entry).take(128 * 1024 + 1).read_to_end(&mut bytes)?;
+            if bytes.len() > 128 * 1024 { continue; }
+            result.push_str(&format!("{label}\n\n{}\n\n", String::from_utf8_lossy(&bytes)));
+        }
+        if result.is_empty() { bail!("No text licence or readme was included. Check the font's DaFont page or contact its author."); }
+        Ok(result)
+    }).await.map_err(error)?.map_err(|e| format!("{e:#}"))
 }
 
 #[derive(Deserialize)]
@@ -286,6 +592,17 @@ async fn download(app: tauri::AppHandle, pack: Pack) -> Result<()> {
             p.font_count = fonts.len();
             p.error = None;
         })?;
+        {
+            let shared = app.state::<Shared>();
+            let mut store = shared
+                .store
+                .lock()
+                .map_err(|_| anyhow::anyhow!("State unavailable"))?;
+            if let Some(p) = store.data.packs.iter().find(|p| p.id == pack.id).cloned() {
+                store.record_download(&p, true);
+            }
+            store.save()?;
+        }
         Ok::<_, anyhow::Error>(())
     }
     .await;
@@ -312,8 +629,8 @@ async fn install_pack(app: tauri::AppHandle, pack: Pack) -> Result<()> {
     })?;
     let progress_app = app.clone();
     let progress_id = pack.id.clone();
-    let (count, skipped) =
-        tauri::async_runtime::spawn_blocking(move || -> Result<(usize, usize)> {
+    let (count, skipped, mut receipts) = tauri::async_runtime::spawn_blocking(
+        move || -> Result<(usize, usize, Vec<model::Installation>)> {
             let bytes = std::fs::read(path)
                 .context("The cached ZIP is missing. Download the pack again.")?;
             if fonts::digest(&bytes) != expected {
@@ -326,11 +643,15 @@ async fn install_pack(app: tauri::AppHandle, pack: Pack) -> Result<()> {
                     p.font_count = total;
                 });
             })
-        })
-        .await??;
+        },
+    )
+    .await??;
     update_pack(&app, &pack.id, |p| {
         p.status = "installed".into();
         p.installed_count = count + skipped;
+        if count > 0 {
+            p.installed_at = Some(model::now());
+        }
         p.processed_fonts = p.font_count;
         p.error = if skipped > 0 {
             Some(format!("{count} installed; {skipped} existing fonts kept."))
@@ -338,6 +659,29 @@ async fn install_pack(app: tauri::AppHandle, pack: Pack) -> Result<()> {
             None
         };
     })?;
+    {
+        let shared = app.state::<Shared>();
+        let mut store = shared
+            .store
+            .lock()
+            .map_err(|_| anyhow::anyhow!("State unavailable"))?;
+        for r in &mut receipts {
+            r.pack_id = pack.id.clone();
+        }
+        store.data.installations.extend(receipts);
+        let date = store
+            .data
+            .packs
+            .iter()
+            .find(|p| p.id == pack.id)
+            .and_then(|p| p.installed_at);
+        if let Some(history) = store.data.history.iter_mut().find(|h| h.pack_id == pack.id) {
+            if date.is_some() {
+                history.installed_at = date;
+            }
+        }
+        store.save()?;
+    }
     Ok(())
 }
 
@@ -631,6 +975,7 @@ fn main() {
             };
             let store = Store::open(data_root)?;
             app.manage(catalog::Catalog::new()?);
+            app.manage(manager::Manager::default());
             app.manage(Shared {
                 store: Arc::new(Mutex::new(store)),
                 operation: Arc::new(tokio::sync::Mutex::new(())),
@@ -652,6 +997,14 @@ fn main() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            scan_fonts,
+            font_preview_check,
+            font_preference,
+            restore_history_pack,
+            uninstall_font,
+            restore_font,
+            font_quick_action,
+            font_license,
             catalog_page,
             catalog_categories,
             catalog_preview,
