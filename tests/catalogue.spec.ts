@@ -58,6 +58,54 @@ test('catalogue filters, previews and collection stay in sync', async ({ page })
   expect(await page.evaluate(() => (window as any).__catalogueCalls.some((c: any) => c.cmd === 'browser_init'))).toBe(false);
 });
 
+test('preview failures recover through original and detail-page images', async ({ page }) => {
+  await page.addInitScript(() => {
+    const original = (window as any).__TAURI_INTERNALS__.invoke;
+    (window as any).__TAURI_INTERNALS__.invoke = async (cmd: string, args: any) => {
+      if (cmd === 'catalog_page') { const result = await original(cmd, args); for (const font of result.fonts) { const url = new URL(font.previewUrl); url.searchParams.set('ttf', `page${result.page}`); font.previewUrl = url.toString(); } return result; }
+      if (cmd === 'catalog_preview') {
+        const url = new URL(args.url);
+        if (url.pathname === '/preview.php' && url.searchParams.get('text') !== 'The quick brown fox') throw 'Custom image unavailable';
+        if ((window as any).__failPrimary && url.pathname === '/preview.php') throw 'Missing listing image';
+      }
+      if (cmd === 'catalog_preview_fallbacks') return ['https://www.dafont.com/img/preview/t/e/test0.png'];
+      return original(cmd, args);
+    };
+  });
+  await page.goto('/');
+  const first = page.locator('.font-result').first();
+  await expect(first.locator('.font-preview-image')).toBeVisible();
+  await page.getByLabel('Preview text', { exact: true }).fill('Fallback sample');
+  await expect(first.getByText('Original preview', { exact: true })).toBeVisible();
+  await expect(first.locator('.font-preview-image')).toHaveAttribute('alt', 'Test Font 1-0 original preview');
+  await page.evaluate(() => (window as any).__failPrimary = true);
+  await page.getByLabel('Preview text', { exact: true }).fill('Fresh detail preview');
+  // A new listing URL bypasses the already working default image cache.
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  await expect(page.getByText('Page 2', { exact: true })).toBeVisible();
+  await expect(first.locator('.font-preview-image')).toBeVisible();
+  await expect(first.getByText('Original preview', { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => (window as any).__catalogueCalls.some((c: any) => c.cmd === 'catalog_preview' && c.args.url.includes('/img/preview/')))).toBe(true);
+  await page.screenshot({ path: '.impeccable/review/preview-fallback.png', animations: 'disabled' });
+});
+
+test('undecodable images fall back and total failure offers the original site', async ({ page }) => {
+  await page.addInitScript(() => {
+    const original = (window as any).__TAURI_INTERNALS__.invoke;
+    (window as any).__TAURI_INTERNALS__.invoke = async (cmd: string, args: any) => {
+      if (cmd === 'catalog_preview') return 'data:image/png;base64,bm90IGFuIGltYWdl';
+      if (cmd === 'catalog_preview_fallbacks') return [];
+      return original(cmd, args);
+    };
+  });
+  await page.goto('/');
+  const first = page.locator('.font-result').first();
+  await expect(first.locator('.preview-error')).toBeVisible();
+  await expect(first.getByRole('button', { name: 'Retry', exact: true })).toBeVisible();
+  await expect(first.getByRole('button', { name: 'View on DaFont', exact: true })).toBeVisible();
+  await expect(first.locator('.font-preview-image')).toHaveCount(0);
+});
+
 test('empty results and errors have recovery actions', async ({ page }) => {
   await page.goto('/');
   await page.getByLabel('Search fonts', { exact: true }).fill('nothing');

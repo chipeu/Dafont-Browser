@@ -89,3 +89,5 @@ Progress uses the shadcn Radix progress primitive: byte totals for downloads, pr
 Explanations about previews, validation, retention and blocking live in the collapsible Settings Help section. Listing errors name recovery actions; empty searches offer returning to New fonts.
 
 Manage extends the existing specimen-row layout. Active hearts use red and active pins use yellow/gold, as requested. Paired aria-pressed states make colour supplemental. Local Windows font previews load only for visible rows, unload when the surface is inactive, and show an explicit unavailable state rather than substituting another font. Family details contain paths, project tags, dates and management actions. Confirmation is reserved for uninstall/restore. History lives under Downloads and remains independent of the ZIP cache.
+
+Preview recovery keeps the specimen row in place. Original preview and Previous preview are short muted captions; unavailable images offer Retry and View on DaFont. The UI never substitutes another font as if it were the requested specimen.

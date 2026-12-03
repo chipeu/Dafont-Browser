@@ -5,7 +5,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { ArrowLeft, ArrowRight, ArrowUpRight, Check, ChevronRight, CircleAlert, Clock3, Globe2, Loader2, Plus, RefreshCw, Search, TrendingUp, Type, X } from 'lucide-react';
 import { Button } from './ui/button';
 import { cn } from '../lib/utils';
-import { requestPreview } from '../lib/preview-pool';
+import { requestPreview, previewFallbacks } from '../lib/preview-pool';
 import { useInertiaScroll } from '../hooks/use-inertia-scroll';
 import type { Pack } from '../types';
 
@@ -31,19 +31,15 @@ export function previewUrl(font: CatalogFont, sample: string) {
   return url.toString();
 }
 
-export function FontPreview({ font, sample, size, active = true }: { font: CatalogFont; sample: string; size: number; active?: boolean }) {
+export function FontPreview({ font, sample, size, active = true, onOpen }: { font: CatalogFont; sample: string; size: number; active?: boolean; onOpen?: () => void }) {
   const element = useRef<HTMLDivElement>(null);
   const [visible, setVisible] = useState(false);
-  const [source, setSource] = useState('');
-  const [error, setError] = useState(false);
-  const [pending, setPending] = useState(false);
-  const [retry, setRetry] = useState(0);
+  const [source, setSource] = useState<{ data: string; url: string; text: string; original: boolean } | null>(null);
+  const [error, setError] = useState(false); const [pending, setPending] = useState(false); const [retry, setRetry] = useState(0);
   const [dimensions, setDimensions] = useState({ width: 0, height: 0 });
   const url = previewUrl(font, sample);
-  const template = font.previewUrl ? new URL(font.previewUrl) : null;
+  const template = source?.url ? new URL(source.url) : font.previewUrl ? new URL(font.previewUrl) : null;
   const baseSize = Number(template?.searchParams.get('size')) || 65;
-  // DaFont's large previews are rendered at twice the template's nominal size.
-  // Keep that high-resolution source and resize locally; dragging the slider makes no requests.
   const scale = size / (baseSize * (template?.searchParams.get('psize') === 'l' ? 2 : 1));
   useEffect(() => {
     const observer = new IntersectionObserver(entries => setVisible(entries[0].isIntersecting), { rootMargin: '180px' });
@@ -51,16 +47,43 @@ export function FontPreview({ font, sample, size, active = true }: { font: Catal
     return () => observer.disconnect();
   }, []);
   useEffect(() => {
-    if (!active || !visible || !url) return;
-    const controller = new AbortController(); setError(false); setPending(true);
-    requestPreview(url, controller.signal).then(data => { if (!controller.signal.aborted) { setSource(data); setPending(false); } }, () => { if (!controller.signal.aborted) { setError(true); setPending(false); } });
-    return () => controller.abort();
-  }, [url, visible, retry, active]);
-  return <div ref={element} className="font-preview-viewport" style={{ height: Math.max(90, size * 1.5 + 18, dimensions.height * scale + 12) }} aria-busy={pending}>
-    {source && <img className={cn('font-preview-image', pending && 'preview-updating')} src={source} alt={`${font.name} preview: ${sample.trim() || font.name}`} draggable={false} style={{ width: dimensions.width ? dimensions.width * scale : undefined, height: dimensions.height ? dimensions.height * scale : size }} onLoad={event => setDimensions({ width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight })} />}
+    if (!active || !visible) return;
+    const controller = new AbortController(); const signal = controller.signal;
+    setError(false); setPending(true);
+    const attempted = new Set<string>();
+    const tryImage = async (candidate: string, original: boolean) => {
+      if (signal.aborted || attempted.has(candidate)) return false;
+      attempted.add(candidate);
+      try {
+        const data = await requestPreview(candidate, signal);
+        if (signal.aborted) return false;
+        setSource({ data, url: candidate, text: original ? font.name : sample.trim() || font.name, original });
+        return true;
+      } catch { return false; }
+    };
+    const load = async () => {
+      try {
+        if (url && await tryImage(url, new URL(url).pathname !== '/preview.php')) return;
+        if (font.previewUrl && await tryImage(font.previewUrl, true)) return;
+        // Recover a fresh template from the font's own page, then its original specimen.
+        let candidates: string[] = [];
+        try { candidates = await previewFallbacks(font.pageUrl, signal); } catch { /* Original template can still work offline. */ }
+        for (const candidate of candidates) {
+          if (signal.aborted) return;
+          const custom = previewUrl({ ...font, previewUrl: candidate }, sample);
+          if (custom && await tryImage(custom, new URL(candidate).pathname !== '/preview.php')) return;
+          if (await tryImage(candidate, true)) return;
+        }
+        if (!signal.aborted) setError(true);
+      } finally { if (!signal.aborted) setPending(false); }
+    };
+    void load(); return () => controller.abort();
+  }, [url, font.previewUrl, font.pageUrl, font.name, sample, visible, retry, active]);
+  return <div className="preview-block"><div ref={element} className="font-preview-viewport" style={{ height: Math.max(90, size * 1.5 + 18, dimensions.height * scale + 12) }} aria-busy={pending}>
+    {source && <img className={cn('font-preview-image', pending && 'preview-updating')} src={source.data} alt={`${font.name} ${source.original ? 'original preview' : `preview: ${source.text}`}`} draggable={false} style={{ width: dimensions.width ? dimensions.width * scale : undefined, height: dimensions.height ? dimensions.height * scale : size }} onLoad={event => setDimensions({ width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight })} />}
     {!source && !error && <div className="preview-placeholder" aria-label="Loading preview"><span /><span /><span /></div>}
-    {(error || !url) && <div className="preview-error">Preview unavailable{url && <button onClick={() => setRetry(n => n + 1)}>Retry</button>}</div>}
-  </div>;
+    {!source && error && <div className="preview-error">Preview unavailable<button onClick={() => setRetry(n => n + 1)}>Retry</button>{onOpen && <button onClick={onOpen}>View on DaFont</button>}</div>}
+  </div>{source && !pending && (source.original || error) && <div className="preview-fallback-note"><span>{error ? 'Previous preview' : 'Original preview'}</span>{error && <button onClick={() => setRetry(n => n + 1)}>Retry</button>}</div>}</div>;
 }
 
 function WebsiteFallback({ url, active, onClose }: { url: string; active: boolean; onClose: () => void }) {
@@ -128,7 +151,7 @@ export function Catalogue({ desktop, packs, smoothScrolling, active, fallbackUrl
         {(collectError || result?.cached) && <div className="catalogue-message" role="status">{collectError || 'Showing cached results. DaFont is currently unavailable.'}</div>}
         <div ref={list} className="font-results" tabIndex={0} aria-label="Font results" aria-busy={loading}>
           {!desktop ? <div className="catalogue-empty"><Globe2 /><h2>Browse in the desktop app</h2></div> : loading ? <div className="catalogue-loading" role="status" aria-label="Loading fonts">{[0,1,2,3].map(n => <div className="font-row-skeleton" key={n}><span /><div /></div>)}</div> : error ? <div className="catalogue-empty"><CircleAlert /><h2>Couldn’t load fonts</h2><p>{error}</p><div className="flex gap-2"><Button variant="outline" onClick={() => setRefresh(n => n + 1)}><RefreshCw />Try again</Button><Button variant="ghost" onClick={() => onFallback(result?.sourceUrl || 'https://www.dafont.com/')}><ArrowUpRight />Open DaFont</Button></div></div> : !result?.fonts.length ? <div className="catalogue-empty"><Search /><h2>No fonts found</h2><Button variant="outline" onClick={() => choose('new')}>Browse new fonts</Button></div> : <div className="font-result-page" key={`${request.mode}-${request.category}-${request.query}-${request.page}`}>
-            {result.fonts.map(font => { const added = packs.some(p => p.id === font.id); return <article className="font-result" key={font.id}><div className="font-result-header"><div className="font-result-info"><button className="font-result-name" onClick={() => onFallback(font.pageUrl)} title="Open font on DaFont">{font.name}<ArrowUpRight /></button>{font.author && <span className="font-author">{font.author}</span>}</div><PreferenceButtons family={font.name} value={preferences[familyKey(font.name)]} onChange={patch => onPreference?.(font.name, { ...patch, catalog: font }).catch(e => setCollectError(String(e)))} /><Button variant={added ? 'secondary' : 'outline'} size="sm" disabled={added || adding.has(font.id)} aria-label={`${added ? 'In collection' : 'Add to collection'}: ${font.name}`} onClick={() => collect(font)}>{adding.has(font.id) ? <Loader2 className="animate-spin" /> : added ? <Check /> : <Plus />}<span>{added ? 'Added' : 'Add to collection'}</span></Button></div><FontPreview font={font} sample={previewSample} size={size} active={active} /><div className="font-result-meta"><span>{font.category}</span><span>{font.license || 'Licence in font pack'}</span></div></article>; })}
+            {result.fonts.map(font => { const added = packs.some(p => p.id === font.id); return <article className="font-result" key={font.id}><div className="font-result-header"><div className="font-result-info"><button className="font-result-name" onClick={() => onFallback(font.pageUrl)} title="Open font on DaFont">{font.name}<ArrowUpRight /></button>{font.author && <span className="font-author">{font.author}</span>}</div><PreferenceButtons family={font.name} value={preferences[familyKey(font.name)]} onChange={patch => onPreference?.(font.name, { ...patch, catalog: font }).catch(e => setCollectError(String(e)))} /><Button variant={added ? 'secondary' : 'outline'} size="sm" disabled={added || adding.has(font.id)} aria-label={`${added ? 'In collection' : 'Add to collection'}: ${font.name}`} onClick={() => collect(font)}>{adding.has(font.id) ? <Loader2 className="animate-spin" /> : added ? <Check /> : <Plus />}<span>{added ? 'Added' : 'Add to collection'}</span></Button></div><FontPreview font={font} sample={previewSample} size={size} active={active} onOpen={() => onFallback(font.pageUrl)} /><div className="font-result-meta"><span>{font.category}</span><span>{font.license || 'Licence in font pack'}</span></div></article>; })}
             <div className="catalogue-pagination"><Button variant="outline" size="sm" disabled={request.page <= 1} onClick={() => setRequest(previous => ({ ...previous, page: previous.page - 1 }))}><ArrowLeft />Previous</Button><span>Page {request.page}</span><Button variant="outline" size="sm" disabled={!result.hasNext} onClick={() => setRequest(previous => ({ ...previous, page: previous.page + 1 }))}>Next<ArrowRight /></Button></div>
           </div>}
         </div>

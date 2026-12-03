@@ -48,7 +48,7 @@ Validation reduces the risk of damaged files; it cannot guarantee every third-pa
 
 Build outputs:
 
-- Installer: `src-tauri/target/release/bundle/nsis/Dafont Browser_0.3.0_x64-setup.exe`
+- Installer: `src-tauri/target/release/bundle/nsis/Dafont Browser_0.3.1_x64-setup.exe`
 - Standalone executable: `src-tauri/target/release/dafont-browser.exe`
 
 Targets x64 Windows 10/11. Per-user font installation requires Windows 10 version 1809 or newer. Microsoft Edge WebView2 Runtime is required; the installer can download it if missing. The executable is unsigned. No font packs are bundled.
@@ -78,3 +78,5 @@ npm run package
 GPL-3.0. Original DFIS copyright 2025 egoistpizza. Its original script and README are preserved in `dfis.py` and `docs/DFIS-README.md`. shadcn/ui adaptations are MIT licensed; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 This is an independent app and is not affiliated with DaFont.
+
+Preview recovery: unavailable or undecodable images fall back to the original DaFont specimen, then preview URLs read from the font detail page. Custom text is retained when a working dynamic renderer is available; original or previous images are labelled. PNG, JPEG, GIF and WebP responses are supported. No font ZIP is downloaded for this fallback.

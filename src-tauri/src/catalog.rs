@@ -157,6 +157,16 @@ impl Catalog {
             .await?;
         parse_categories(&html)
     }
+    pub async fn fallback_previews(&self, page_url: String) -> Result<Vec<String>> {
+        let mut url = Url::parse(&page_url)?;
+        if !crate::website(&url) || !allowed(&url) || !url.path().ends_with(".font") {
+            bail!("Unsupported font page.");
+        }
+        url.set_query(None);
+        url.set_fragment(None);
+        let (html, _) = self.html(&url, false).await?;
+        Ok(detail_previews(&html, &url))
+    }
     pub async fn preview(&self, source: String) -> Result<String> {
         let url = Url::parse(&source)?;
         validate_preview(&url)?;
@@ -181,11 +191,10 @@ impl Catalog {
             return Ok(image.clone());
         }
         let bytes = self.bytes(&url, 512 * 1024).await?;
-        if !bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
-            bail!("DaFont did not return a font preview image.");
-        }
+        let mime =
+            image_mime(&bytes).context("DaFont did not return a supported preview image.")?;
         let image = format!(
-            "data:image/png;base64,{}",
+            "data:{mime};base64,{}",
             base64::engine::general_purpose::STANDARD.encode(bytes)
         );
         let mut cache = self.images.lock().unwrap();
@@ -196,6 +205,20 @@ impl Catalog {
             cache.pop_front();
         }
         Ok(image)
+    }
+}
+
+fn image_mime(bytes: &[u8]) -> Option<&'static str> {
+    if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+        Some("image/png")
+    } else if bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a") {
+        Some("image/gif")
+    } else if bytes.starts_with(&[0xff, 0xd8, 0xff]) {
+        Some("image/jpeg")
+    } else if bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WEBP") {
+        Some("image/webp")
+    } else {
+        None
     }
 }
 fn allowed(url: &Url) -> bool {
@@ -283,6 +306,46 @@ fn image_style(style: &str, base: &Url) -> Option<String> {
     validate_preview(&url).ok()?;
     Some(url.to_string())
 }
+fn element_preview(element: ElementRef<'_>, base: &Url) -> Option<String> {
+    if let Some(image) = element
+        .value()
+        .attr("style")
+        .and_then(|s| image_style(s, base))
+    {
+        return Some(image);
+    }
+    element
+        .select(&selector("img[src], img[data-src], [style]"))
+        .find_map(|el| {
+            if let Some(image) = el.value().attr("style").and_then(|s| image_style(s, base)) {
+                return Some(image);
+            }
+            let image = base
+                .join(
+                    el.value()
+                        .attr("src")
+                        .or_else(|| el.value().attr("data-src"))?,
+                )
+                .ok()?;
+            validate_preview(&image).ok()?;
+            Some(image.to_string())
+        })
+}
+fn detail_previews(html: &str, base: &Url) -> Vec<String> {
+    let document = Html::parse_document(html);
+    let mut images = Vec::new();
+    for element in document.select(&selector(".preview, .preview_l, .preview_s, .preview_xs")) {
+        if let Some(image) = element_preview(element, base) {
+            if !images.contains(&image) {
+                images.push(image);
+            }
+        }
+        if images.len() >= 4 {
+            break;
+        }
+    }
+    images
+}
 pub fn parse_page(html: &str, url: &Url, page: u16) -> Result<CatalogPage> {
     let document = Html::parse_document(html);
     let mut fonts = Vec::new();
@@ -357,7 +420,7 @@ pub fn parse_page(html: &str, url: &Url, page: u16) -> Result<CatalogPage> {
                 .classes()
                 .any(|c| matches!(c, "preview" | "preview_l" | "preview_s" | "preview_xs"))
             {
-                preview_url = el.value().attr("style").and_then(|s| image_style(s, url));
+                preview_url = element_preview(el, url);
                 if page_url.is_none() {
                     page_url = el
                         .select(&selector("a[href*='.font']"))
@@ -463,6 +526,29 @@ pub fn parse_categories(html: &str) -> Result<Vec<CategoryGroup>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn preview_images_accept_supported_formats_and_reject_html() {
+        assert_eq!(image_mime(b"\x89PNG\r\n\x1a\nrest"), Some("image/png"));
+        assert_eq!(image_mime(b"GIF89arest"), Some("image/gif"));
+        assert_eq!(image_mime(&[0xff, 0xd8, 0xff, 0xe0]), Some("image/jpeg"));
+        assert_eq!(image_mime(b"RIFF0000WEBPrest"), Some("image/webp"));
+        assert_eq!(image_mime(b"<html>Unavailable</html>"), None);
+        assert_eq!(image_mime(b"<svg></svg>"), None);
+    }
+    #[test]
+    fn detail_fallbacks_read_nested_images_and_reject_untrusted_sources() {
+        let html = r#"<div class="preview_l"><img src="/img/preview/t/e/test0.png"></div><div class="preview" style="background-image:url(//img.dafont.com/preview.php?ttf=test1)"></div><div class="preview"><img src="https://evil.test/tracker.png"></div><div class="preview"><img src="/img/preview/t/e/test0.png"></div>"#;
+        let result = detail_previews(
+            html,
+            &Url::parse("https://www.dafont.com/test.font").unwrap(),
+        );
+        assert_eq!(result.len(), 2);
+        assert_eq!(
+            result[0],
+            "https://www.dafont.com/img/preview/t/e/test0.png"
+        );
+        assert_eq!(result[1], "https://img.dafont.com/preview.php?ttf=test1");
+    }
     #[test]
     fn highlighted_search_results_and_empty_search_are_parsed() {
         let html = r#"<div class="lv1left"><span class="highlight">Bebas</span> Neue<span class="contain">à</span> by <a href="author.d123">Author</a></div><div class="lv1right">in Basic &gt; Sans serif</div><div class="lv2right"><a href="faq.php#copyright">100% Free</a></div><div class="dlbox"><a class="dl" href="//dl.dafont.com/dl/?f=bebas_neue">Download</a></div><div class="preview_l" style="background-image:url(//img.dafont.com/preview.php?ttf=bebas_neue0&amp;text=Test)"><a href="bebas-neue.font?text=Test"></a></div>"#;

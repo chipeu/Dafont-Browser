@@ -58,3 +58,5 @@ The executable and installer target x64 Windows 10/11. Current-PC testing does n
 `node scripts/manager-smoke.mjs` attaches to the debug app on port 9227, scans this PC's real fonts and verifies local previews, custom text/size, health filters and refresh. It writes screenshots and a report under ignored review/artifacts directories. No uninstall/restore/installation command is invoked. Run with isolated `DAFONT_BROWSER_TEST_DATA`, as above. Native tests require the user context for Windows registry access; a restricted sandbox may deny the private test key.
 
 Health regression tests additionally cover Windows DirectWrite face/metric loading, unregistered non-font false positives, missing sample characters and browser-only preview failures. These are reported independently.
+
+Preview fallback regressions cover supported image signatures, rejecting non-image responses, nested image markup, deduplicating safe detail-page sources, custom-image failure recovering through the original image or detail page, and image decoding failures with Retry/View on DaFont recovery.

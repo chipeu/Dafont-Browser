@@ -81,6 +81,15 @@ async fn catalog_preview(
     state.preview(url).await.map_err(error)
 }
 #[tauri::command]
+async fn catalog_preview_fallbacks(
+    caller: Webview,
+    state: tauri::State<'_, catalog::Catalog>,
+    page_url: String,
+) -> Result<Vec<String>, String> {
+    local(&caller)?;
+    state.fallback_previews(page_url).await.map_err(error)
+}
+#[tauri::command]
 fn collect_font(
     caller: Webview,
     app: tauri::AppHandle,
@@ -1008,6 +1017,7 @@ fn main() {
             catalog_page,
             catalog_categories,
             catalog_preview,
+            catalog_preview_fallbacks,
             collect_font,
             snapshot,
             change,

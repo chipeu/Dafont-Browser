@@ -85,3 +85,5 @@
 .settings-help p { font-size:11px; line-height:1.8; color:var(--muted-foreground); margin:12px 0 0; }
 @media(max-width:1100px) { .category-sidebar { width:155px; } .catalogue-search { padding:16px; } .preview-controls { padding:0 16px 14px; gap:12px; } .preview-size input { width:50px; } .catalogue-heading { padding:18px 16px 12px; } .catalogue-heading h1 { font-size:16px; } .font-result { margin:0 16px; } .font-result-header { gap:10px; } .font-result-header [data-slot=button] { padding-inline:8px; font-size:10px; } .font-result-meta { flex-wrap:wrap; gap:4px 12px; } }
 @media(prefers-reduced-motion:reduce) { .font-result-page { animation:none; } .font-preview-image,.category-group summary svg { transition:none; } }
+
+.preview-fallback-note { display:flex;gap:12px;align-items:center;font-size:11px;color:var(--muted-foreground);padding-bottom:8px; }.preview-fallback-note button { text-decoration:underline;text-underline-offset:3px; }

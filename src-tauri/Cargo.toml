@@ -1,6 +1,6 @@
 [package]
 name = "dafont-browser"
-version = "0.3.0"
+version = "0.3.1"
 description = "Collect, download and install DaFont font packs"
 authors = ["Dafont Browser contributors"]
 edition = "2021"
